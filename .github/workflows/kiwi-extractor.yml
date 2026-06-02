@@ -30,34 +30,24 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Chrome (headless)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y wget gnupg
-          wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | sudo gpg --dearmor -o /usr/share/keyrings/google-linux-signing-key.gpg
-          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/google-linux-signing-key.gpg] http://dl.google.com/linux/chrome/deb/ stable main" | sudo tee /etc/apt/sources.list.d/google-chrome.list
-          sudo apt-get update
-          sudo apt-get install -y google-chrome-stable
-          # Install chromedriver
-          CHROME_VERSION=$(google-chrome --version | grep -oP '\d+\.\d+\.\d+')
-          CHROMEDRIVER_VERSION=$(curl -sS https://chromedriver.storage.googleapis.com/LATEST_RELEASE_$CHROME_VERSION)
-          wget -q https://chromedriver.storage.googleapis.com/$CHROMEDRIVER_VERSION/chromedriver_linux64.zip
-          sudo unzip -q chromedriver_linux64.zip -d /usr/local/bin/
-          sudo chmod +x /usr/local/bin/chromedriver
+      - name: Install Chrome
+        uses: browser-actions/setup-chrome@latest
+
+      - name: Install ChromeDriver
+        uses: nanasess/setup-chromedriver@v2
+        with:
+          chromedriver-version: latest
 
       - name: Install Python dependencies
         run: |
           pip install curl-cffi DrissionPage
-
-      - name: Set Chrome environment for DrissionPage
-        run: |
-          echo "DP_CHROME_PATH=/usr/bin/google-chrome" >> $GITHUB_ENV
 
       - name: Run extractor
         env:
           MAL_ID: ${{ github.event.inputs.mal-id }}
           EPISODE: ${{ github.event.inputs.episode }}
           REFRESH_COOKIES: ${{ github.event.inputs.refresh-cookies }}
+          DISPLAY: ${{ env.DISPLAY }}
         run: |
           if [ "$REFRESH_COOKIES" = "true" ]; then
             python new.py --mal-id $MAL_ID --episode $EPISODE --refresh-cookies
