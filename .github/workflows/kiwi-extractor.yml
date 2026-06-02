@@ -1,0 +1,75 @@
+name: Kiwi Stream Extractor
+
+on:
+  workflow_dispatch:
+    inputs:
+      mal-id:
+        description: 'MyAnimeList ID (default: 1535 = Death Note)'
+        required: false
+        default: '1535'
+      episode:
+        description: 'Episode number (default: 1)'
+        required: false
+        default: '1'
+      refresh-cookies:
+        description: 'Refresh Cloudflare cookies (only needed if expired)'
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Chrome (headless)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget gnupg
+          wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | sudo gpg --dearmor -o /usr/share/keyrings/google-linux-signing-key.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/google-linux-signing-key.gpg] http://dl.google.com/linux/chrome/deb/ stable main" | sudo tee /etc/apt/sources.list.d/google-chrome.list
+          sudo apt-get update
+          sudo apt-get install -y google-chrome-stable
+          # Install chromedriver
+          CHROME_VERSION=$(google-chrome --version | grep -oP '\d+\.\d+\.\d+')
+          CHROMEDRIVER_VERSION=$(curl -sS https://chromedriver.storage.googleapis.com/LATEST_RELEASE_$CHROME_VERSION)
+          wget -q https://chromedriver.storage.googleapis.com/$CHROMEDRIVER_VERSION/chromedriver_linux64.zip
+          sudo unzip -q chromedriver_linux64.zip -d /usr/local/bin/
+          sudo chmod +x /usr/local/bin/chromedriver
+
+      - name: Install Python dependencies
+        run: |
+          pip install curl-cffi DrissionPage
+
+      - name: Set Chrome environment for DrissionPage
+        run: |
+          echo "DP_CHROME_PATH=/usr/bin/google-chrome" >> $GITHUB_ENV
+
+      - name: Run extractor
+        env:
+          MAL_ID: ${{ github.event.inputs.mal-id }}
+          EPISODE: ${{ github.event.inputs.episode }}
+          REFRESH_COOKIES: ${{ github.event.inputs.refresh-cookies }}
+        run: |
+          if [ "$REFRESH_COOKIES" = "true" ]; then
+            python new.py --mal-id $MAL_ID --episode $EPISODE --refresh-cookies
+          else
+            python new.py --mal-id $MAL_ID --episode $EPISODE --json
+          fi
+
+      - name: Upload cookies artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kwik-cookies
+          path: kwik_cookies.json
+          retention-days: 30
+          include-hidden-files: true
